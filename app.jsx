@@ -211,6 +211,7 @@ function defaultState() {
     currentExerciseOverride: {},
     autoRun: true,
     weightUnit: 'lb',
+    timerRun: null,
   };
 }
 
@@ -329,6 +330,7 @@ function migrateState(loaded) {
   // Pounds unless you have picked otherwise. Unlike Auto, this one IS
   // remembered: it is how you read your own numbers, not a per-session mode.
   if (WEIGHT_UNITS.indexOf(state.weightUnit) === -1) state.weightUnit = 'lb';
+  if (state.timerRun === undefined) state.timerRun = null;
   return state;
 }
 
@@ -651,10 +653,15 @@ function CountRow({ label, value, max, onCommit }) {
 // ===================== Timer Tab =====================
 
 const PHASE_LABELS = { idle: 'Ready', countdown: 'Get Ready', work: 'Work', rest: 'Rest', done: 'Done! 🎉' };
+// How stale a written-down run may be and still be picked up where it left
+// off. Two minutes covers a tab iOS threw away and a reload; beyond it the
+// session has moved on without the app and should not be fast-forwarded.
+const RESUME_GRACE_MS = 120000;
 const COUNTDOWN_SEC = 3;
 
 function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, activeWorkoutId, workoutUntouched,
-  currentGroup, nextExercise, autoRun, onAutoExerciseComplete, onStopAuto, onStatus, weightUnit, onSetWeightUnit }) {
+  currentGroup, nextExercise, autoRun, onAutoExerciseComplete, onStopAuto, onStatus, weightUnit, onSetWeightUnit,
+  savedRun, onRunState }) {
   const phaseRef = useRef('idle'); // idle | countdown | work | rest | done
   const roundRef = useRef(1);
   const remainingRef = useRef(DEFAULT_WORK_SEC);
@@ -792,6 +799,44 @@ function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, a
   // without re-arming here Auto would start the workout over, forever.
   // eslint-disable-next-line
   useEffect(() => { if (workoutUntouched) rearmAuto(); }, [workoutUntouched]);
+
+  // iOS discards a backgrounded tab, and any reload does the same thing: the
+  // page is rebuilt from storage. The workout then came back sitting at
+  // Ready, waiting for a Start nobody knew to press — which from the floor
+  // looks exactly like "it stopped moving to the next exercise", because it
+  // did. So a phase that was genuinely under way moments ago is resumed
+  // where it was, countdown included, and Auto carries on from there.
+  //
+  // Only moments ago, though: RESUME_GRACE_MS is the line between "the app
+  // blinked" and "that workout is over". Past it the timer stays idle rather
+  // than racing through phases nobody was there for.
+  const resumeDoneRef = useRef(false);
+  useEffect(() => {
+    if (resumeDoneRef.current) return;
+    resumeDoneRef.current = true;
+    const leader = groupRef.current[0];
+    if (!savedRun || !leader || savedRun.exerciseId !== leader.id) return;
+    if (Date.now() - savedRun.phaseEndAt > RESUME_GRACE_MS) return;
+    const member = groupRef.current[savedRun.memberIndex] || leader;
+    const eff = effectiveFor(member);
+    phaseRef.current = savedRun.phase;
+    roundRef.current = savedRun.round;
+    groupMemberIndexRef.current = savedRun.memberIndex;
+    phaseEndAtRef.current = savedRun.phaseEndAt;
+    phaseTotalRef.current = savedRun.phase === 'rest' ? eff.restSec : eff.workSec;
+    remainingRef.current = Math.max(0, Math.round((savedRun.phaseEndAt - Date.now()) / 1000));
+    runningRef.current = true;
+    // It was already running, so Auto is mid-run: it carries straight on
+    // rather than waiting for the Start that re-arming would demand, and the
+    // exercise it is on does not get a second 3-2-1.
+    autoSuppressedRef.current = false;
+    autoFirstDoneRef.current = true;
+    autoStartedForRef.current = leader.id;
+    clearInterval(intervalRef.current);
+    intervalRef.current = setInterval(tick, 200);
+    forceRender();
+    // eslint-disable-next-line
+  }, []);
 
   // Auto mode, part 1: whenever a new exercise becomes current while nothing
   // is actively running (idle, or just finished), kick off its work/rest
@@ -1156,6 +1201,25 @@ function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, a
     if (runningRef.current) intervalRef.current = setInterval(tick, 200);
     forceRender();
   }
+
+  // A phase that is actually under way is written down, so that a run can be
+  // picked up again if the page goes away mid-workout (see the resume effect
+  // below). Only on a real change of phase, round or superset member — this
+  // ends up in storage, so not once a second.
+  const memberIdx = groupMemberIndexRef.current;
+  useEffect(() => {
+    if (!onRunState) return;
+    const leader = groupRef.current[0];
+    const live = runningRef.current && (phase === 'work' || phase === 'rest') && leader;
+    onRunState(live ? {
+      exerciseId: leader.id,
+      phase,
+      round: roundRef.current,
+      memberIndex: groupMemberIndexRef.current,
+      phaseEndAt: phaseEndAtRef.current,
+    } : null);
+    // eslint-disable-next-line
+  }, [phase, round, running, memberIdx]);
 
   // Hand the phase and the whole-second countdown up to the App so it can
   // show them from any screen (see MiniTimerBar). The engine itself renders
@@ -2202,6 +2266,9 @@ function App() {
   const [tab, setTab] = useState('timer');
   const [celebration, setCelebration] = useState(null);
   const [timerStatus, setTimerStatus] = useState(null);
+  // Read once, at startup: the Timer republishes as soon as it runs, so the
+  // value that came off disk has to be held aside for it to resume from.
+  const savedRunRef = useRef(state.timerRun);
 
   // The mini bar is only worth the space while something is actually
   // counting down, and never on the Timer tab itself — the real thing is
@@ -2268,6 +2335,13 @@ function App() {
   }
   function setWeightUnit(unit) {
     setState(s => ({ ...s, weightUnit: unit }));
+  }
+  // The phase the Timer is in the middle of, written down so a page that is
+  // rebuilt (an iOS tab thrown away, a reload) can pick the workout back up
+  // instead of standing at Ready. Only ever set on a change of phase, so
+  // this is not a once-a-second write.
+  function setTimerRun(run) {
+    setState(s => (JSON.stringify(s.timerRun || null) === JSON.stringify(run || null) ? s : { ...s, timerRun: run || null }));
   }
   function completeAutoExercise(exerciseId) {
     toggleExercise(state.activeWorkoutId, exerciseId, true);
@@ -2420,6 +2494,8 @@ function App() {
           onStatus={setTimerStatus}
           weightUnit={weightUnit}
           onSetWeightUnit={setWeightUnit}
+          savedRun={savedRunRef.current}
+          onRunState={setTimerRun}
         />
       </div>
 
