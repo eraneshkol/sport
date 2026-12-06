@@ -12,6 +12,7 @@ node tests/smoke.js
 node tests/auto-chain.js
 node tests/interruptions.js
 node tests/resume.js
+node tests/weight-log.js
 ```
 
 Every test cuts the network off entirely, so they also prove the app needs
@@ -23,6 +24,7 @@ nothing from outside itself.
 | `auto-chain.js` | five runs of a four-exercise workout at three sets each — the sets path, which a single-set test never walks |
 | `interruptions.js` | backgrounded mid-run, reloaded mid-run, and an exercise ticked off by hand mid-run |
 | `resume.js` | a run picked back up after the page is rebuilt, and the two cases that must NOT resume: a stale run, and a paused one |
+| `weight-log.js` | every weight change is recorded, an unchanged one is not, and none of it shows in the interface |
 
 Run `node build.js` first. The tests load `app.js`, so without it they test
 the previous build and quietly pass.

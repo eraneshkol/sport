@@ -70,7 +70,23 @@ function normalizeExercise(e) {
     restSec: clamp(Number.isFinite(rest) && rest >= 0 ? rest : defaultRestSecFor(sides), 0, 3599),
     weightKg: e.weightKg == null || Number.isNaN(Number(e.weightKg)) ? null : Number(e.weightKg),
     supersetWithNext: !!e.supersetWithNext,
+    // Carried through rather than rebuilt: this function returns a fixed
+    // shape, so anything it forgets to copy is destroyed on the next edit.
+    weightLog: Array.isArray(e.weightLog) ? e.weightLog : [],
   };
+}
+
+// Every weight this exercise has been set to, oldest first: [{ at, kg }].
+// Nothing displays it yet, on purpose — it is recorded now so that there is
+// something to show later. Six months of training are already unrecoverable
+// because the app only ever kept the current number and overwrote it.
+const WEIGHT_LOG_MAX = 200;
+
+function appendWeightLog(exercise, kg) {
+  const log = Array.isArray(exercise.weightLog) ? exercise.weightLog : [];
+  const last = log[log.length - 1];
+  if (kg == null || (last && last.kg === kg)) return log;
+  return log.concat({ at: Date.now(), kg }).slice(-WEIGHT_LOG_MAX);
 }
 
 // One-line "what this exercise does" recap, shown wherever an exercise is
@@ -331,6 +347,17 @@ function migrateState(loaded) {
   // remembered: it is how you read your own numbers, not a per-session mode.
   if (WEIGHT_UNITS.indexOf(state.weightUnit) === -1) state.weightUnit = 'lb';
   if (state.timerRun === undefined) state.timerRun = null;
+  // Whatever each exercise is set to right now becomes entry one, dated
+  // today. It is not the real starting weight — that is gone — but it makes
+  // today a fixed point, so the next few months are measurable.
+  state.workouts = state.workouts.map(w => ({
+    ...w,
+    exercises: w.exercises.map(e => (
+      e.weightKg != null && (!Array.isArray(e.weightLog) || e.weightLog.length === 0)
+        ? { ...e, weightLog: [{ at: Date.now(), kg: e.weightKg }] }
+        : { ...e, weightLog: Array.isArray(e.weightLog) ? e.weightLog : [] }
+    )),
+  }));
   return state;
 }
 
@@ -2007,7 +2034,7 @@ function WorkoutRunView({ workout, progress, currentExercise, onToggleExercise, 
   // own copy (fresh id, no superset link) carrying its times and weight, so
   // editing it here never reaches back into the workout it came from.
   function addFromOtherWorkouts(chosen) {
-    const copies = chosen.map(c => ({ ...normalizeExercise(c), id: uid('ex'), supersetWithNext: false }));
+    const copies = chosen.map(c => ({ ...normalizeExercise(c), id: uid('ex'), supersetWithNext: false, weightLog: [] }));
     if (editList) setEditList(prev => withAdded(prev, copies));
     else onSaveWorkout({ ...workout, exercises: withAdded(workout.exercises, copies) });
     setAddOpen(false);
@@ -2426,8 +2453,21 @@ function App() {
   function saveWorkout(workout) {
     setState(s => {
       const exists = s.workouts.find(w => w.id === workout.id);
-      const workouts = exists ? s.workouts.map(w => w.id === workout.id ? workout : w) : [...s.workouts, workout];
-      return { ...s, workouts, activeWorkoutId: exists ? s.activeWorkoutId : workout.id };
+      // Every path that changes an exercise — the settings sheet, edit mode,
+      // the workout editor — ends up here, so this is the one place a weight
+      // change can be noticed without the rest of the app knowing about it.
+      const logged = {
+        ...workout,
+        exercises: workout.exercises.map(e => {
+          const before = exists && exists.exercises.find(x => x.id === e.id);
+          const carried = Array.isArray(e.weightLog) && e.weightLog.length ? e.weightLog
+            : (before && Array.isArray(before.weightLog) ? before.weightLog : []);
+          const changed = !before || before.weightKg !== e.weightKg;
+          return { ...e, weightLog: changed ? appendWeightLog({ weightLog: carried }, e.weightKg) : carried };
+        }),
+      };
+      const workouts = exists ? s.workouts.map(w => w.id === workout.id ? logged : w) : [...s.workouts, logged];
+      return { ...s, workouts, activeWorkoutId: exists ? s.activeWorkoutId : logged.id };
     });
   }
 
