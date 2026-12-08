@@ -43,7 +43,38 @@ const SEED = { activeWorkoutId: 'wk-a', soundEnabled: false, currentExerciseOver
     console.log(`run ${run}: ${complete ? 'walked all four' : '*** STOPPED ***'}${stalled ? ' STALLED at ' + JSON.stringify(stalled) : ''}  seen=${JSON.stringify(seen)}`);
     await ctx.close();
   }
+  // Count the work phases the first exercise actually runs. A manual Start
+  // that does not claim its exercise makes Auto restart it at the end, so
+  // every set runs twice before the workout moves on - invisible in a trail
+  // of exercise names, which is how it survived this long.
+  {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.route('**', r => r.request().url().startsWith('http://127.0.0.1:8323/') ? r.continue() : r.abort('failed'));
+    await ctx.addInitScript(s => { localStorage.setItem('fitnessApp.v1', JSON.stringify(s)); }, SEED);
+    const page = await ctx.newPage();
+    await page.goto('http://127.0.0.1:8323/index.html');
+    await page.waitForSelector('#root button', { timeout: 20000 });
+    await page.click('button:has-text("Start")');
+    const phases = [];
+    for (let i = 0; i < 120; i++) {
+      const v = await page.evaluate(() => {
+        const t = document.querySelector('#root .text-\\[19px\\]');
+        const c = document.querySelector('#root .font-mono');
+        return { ex: t && t.textContent, phase: c && c.previousElementSibling ? c.previousElementSibling.textContent : '' };
+      });
+      const k = `${v.ex}/${v.phase}`;
+      if (k !== phases[phases.length - 1]) phases.push(k);
+      if (v.ex === 'Two') break;
+      await page.waitForTimeout(200);
+    }
+    const works = phases.filter(k => /^One\/Work/.test(k)).length;
+    const ok = works === 3;  // three sets, three work phases, not six
+    console.log((ok ? 'PASS  ' : 'FAIL  ') + 'the first exercise runs its sets once, not twice' + (ok ? '' : '  -> ' + JSON.stringify(phases)));
+    if (!ok) stalls++;
+    await ctx.close();
+  }
+
   await b.close();
-  console.log(stalls ? `\n*** ${stalls}/5 runs failed ***` : '\n5/5 runs walked every exercise');
+  console.log(stalls ? `\n*** ${stalls} failure(s) ***` : '\n5/5 runs walked every exercise, and the first ran its sets once');
   process.exit(stalls ? 1 : 0);
 })();

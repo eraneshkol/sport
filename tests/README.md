@@ -14,6 +14,7 @@ node tests/interruptions.js
 node tests/resume.js
 node tests/weight-log.js
 node tests/countdown.js
+node tests/handover.js
 ```
 
 Every test cuts the network off entirely, so they also prove the app needs
@@ -22,9 +23,10 @@ nothing from outside itself.
 | file | what it holds the line on |
 |---|---|
 | `smoke.js` | it starts, it is styled, weights convert without being altered, one Start runs a workout through to the next |
-| `auto-chain.js` | five runs of a four-exercise workout at three sets each — the sets path, which a single-set test never walks |
+| `auto-chain.js` | five runs of a four-exercise workout at three sets each — the sets path, which a single-set test never walks — and that the first exercise runs its sets once rather than twice |
 | `interruptions.js` | backgrounded mid-run, reloaded mid-run, and an exercise ticked off by hand mid-run |
 | `resume.js` | a run picked back up after the page is rebuilt, and the two cases that must NOT resume: a stale run, and a paused one |
+| `handover.js` | the checklist points at the next exercise during the rest that ends one, and stays put during the rests between sets |
 | `countdown.js` | the get-ready countdown on Start, and the deliberate absence of one on every exercise Auto hands over to |
 | `weight-log.js` | every weight change is recorded, an unchanged one is not, and none of it shows in the interface |
 

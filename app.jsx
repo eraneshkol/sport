@@ -1152,7 +1152,16 @@ function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, a
     // IS this run's one countdown — later exercises still shouldn't get
     // another one just because the auto-effect itself never fired here.
     if (autoRun) autoFirstDoneRef.current = true;
+    // Record which exercise this run is for. Without it, Auto never learns
+    // that this one was started by hand: when it finishes, part 1 below sees
+    // an exercise it has never started, and starts it — so the first
+    // exercise of every session silently ran twice, all its sets over again,
+    // before the workout moved on. From the floor that reads as the timer
+    // refusing to advance, which is exactly what it was reported as.
+    const startingLeader = groupRef.current[0];
+    autoStartedForRef.current = startingLeader ? startingLeader.id : null;
     if (phaseRef.current === 'idle' || phaseRef.current === 'done') {
+      autoCompletedForRef.current = null;
       phaseRef.current = 'countdown';
       roundRef.current = 1;
       groupMemberIndexRef.current = 0;
@@ -1256,10 +1265,13 @@ function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, a
   // show them from any screen (see MiniTimerBar). The engine itself renders
   // five times a second for a smooth ring; this only fires when one of the
   // three values a glance can actually read has changed.
+  // The rest that ends the exercise, as opposed to the ones between sets:
+  // once it runs out the exercise is done and the next one takes over.
+  const finalRest = phase === 'rest' && round >= effectiveRef.current.rounds;
   useEffect(() => {
-    if (onStatus) onStatus({ phase, remaining, running });
+    if (onStatus) onStatus({ phase, remaining, running, finalRest });
     // eslint-disable-next-line
-  }, [phase, remaining, running]);
+  }, [phase, remaining, running, finalRest]);
 
   const CIRC = 2 * Math.PI * 90;
   // Uses continuous elapsed time (not the rounded whole-second `remaining`)
@@ -2354,6 +2366,15 @@ function App() {
     return workout.exercises.slice(idx + 1).find(e => !progress[e.id]) || null;
   }
   const nextExercise = getNextExercise(state.activeWorkoutId, currentExercise);
+
+  // That last rest is the handover, and the checklist is what you look at to
+  // see where you are walking next — so it moves its "Now" to the coming
+  // exercise as the rest starts, rather than at the end of it. Display only:
+  // the Timer is still resting on the exercise it just finished, still
+  // counting that exercise's rest, and only ticks it off when the rest runs
+  // out, which is also when this stops being needed.
+  const listCurrentExercise = (timerStatus && timerStatus.finalRest && nextExercise)
+    ? nextExercise : currentExercise;
   const autoRun = state.autoRun !== false;
   const weightUnit = WEIGHT_UNITS.indexOf(state.weightUnit) === -1 ? 'lb' : state.weightUnit;
   // "Nothing ticked off yet" — a workout you haven't started, or one that just
@@ -2548,7 +2569,7 @@ function App() {
           workouts={state.workouts}
           workoutProgress={state.workoutProgress}
           activeWorkoutId={state.activeWorkoutId}
-          currentExercise={currentExercise}
+          currentExercise={listCurrentExercise}
           onToggleExercise={toggleExercise}
           onResetProgress={resetProgress}
           onSetActiveWorkout={setActiveWorkout}
