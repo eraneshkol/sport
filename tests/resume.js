@@ -32,7 +32,7 @@ const st = page => page.evaluate(() => {
   {
     const { ctx, page } = await mk(b);
     await page.click('button:has-text("Start")');
-    await page.waitForTimeout(4500);                 // countdown done, inside work
+    await page.waitForTimeout(6500);                 // past the 5s countdown, inside work
     const before = await st(page);
     check('the phase under way is written down', before.run && (before.run.phase === 'work' || before.run.phase === 'rest'), before.run);
 
@@ -74,7 +74,7 @@ const st = page => page.evaluate(() => {
   {
     const { ctx, page } = await mk(b);
     await page.click('button:has-text("Start")');
-    await page.waitForTimeout(4500);
+    await page.waitForTimeout(6500);   // past the 5s countdown
     await page.click('button:has-text("Pause")');
     await page.waitForTimeout(400);
     check('a paused timer writes nothing down', (await st(page)).run === null, (await st(page)).run);

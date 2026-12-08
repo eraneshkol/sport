@@ -83,8 +83,15 @@ const state = page => page.evaluate(() => {
     await page.click('.fixed.bottom-0 button:has-text("Workouts")');
     await page.locator('button[aria-label="Mark done"]').first().click();  // tick off exercise one by hand
     await page.click('.fixed.bottom-0 button:has-text("Timer")');
-    await page.waitForTimeout(12000);
-    const s = await state(page);
+    // Wait for the chain to complete a SECOND exercise rather than for a
+    // fixed stretch of time: the arithmetic shifts whenever a work, rest or
+    // countdown length changes, and what matters is that it keeps going.
+    let s = await state(page);
+    for (let i = 0; i < 60; i++) {
+      s = await state(page);
+      if (s.done.length >= 2) break;
+      await page.waitForTimeout(500);
+    }
     check('ticking one off by hand does not derail the chain', s.done.length >= 2, s);
     console.log(`      after a manual tick: ${JSON.stringify(s)}`);
     await ctx.close();

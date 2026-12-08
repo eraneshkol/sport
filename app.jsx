@@ -684,7 +684,11 @@ const PHASE_LABELS = { idle: 'Ready', countdown: 'Get Ready', work: 'Work', rest
 // off. Two minutes covers a tab iOS threw away and a reload; beyond it the
 // session has moved on without the app and should not be fast-forwarded.
 const RESUME_GRACE_MS = 120000;
-const COUNTDOWN_SEC = 3;
+// The one countdown in a session: pressing Start. Every exercise after it is
+// handed over by Auto straight into work, since the rest before it already
+// served as the get-ready. Five seconds, not three - long enough to put the
+// phone down and get into position.
+const COUNTDOWN_SEC = 5;
 
 function TimerTab({ soundEnabled, onToggleSound, currentExercise, workoutName, activeWorkoutId, workoutUntouched,
   currentGroup, nextExercise, autoRun, onAutoExerciseComplete, onStopAuto, onStatus, weightUnit, onSetWeightUnit,
