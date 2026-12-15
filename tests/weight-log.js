@@ -7,7 +7,7 @@ const E = (id, name, w) => ({ id, name, description: 'd', sides: 'together', set
   workSec: 80, restSec: 90, weightKg: w, supersetWithNext: false });
 const SEED = {
   activeWorkoutId: 'wk-a', soundEnabled: false, currentExerciseOverride: {}, workoutProgress: {},
-  seededFacePull: true, rotationRepaired: true, weightUnit: 'lb',
+  seededFacePull: true, rotationRepaired: true, seededKneeBlock: true, weightUnit: 'lb',
   workouts: [
     { id: 'wk-a', name: 'A', inRotation: true, exercises: [E('a1', 'Bench', 30), E('a2', 'Plank', null)] },
     { id: 'wk-b', name: 'B', inRotation: true, exercises: [E('b1', 'Squat', 40)] },

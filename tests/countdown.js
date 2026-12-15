@@ -6,7 +6,7 @@ const { mkContext, check, report, BASE } = require('./helpers');
 const E = (id, name) => ({ id, name, description: '', sides: 'together', sets: 1,
   workSec: 3, restSec: 1, weightKg: null, supersetWithNext: false });
 const SEED = { activeWorkoutId: 'wk-a', soundEnabled: false, currentExerciseOverride: {}, workoutProgress: {},
-  seededFacePull: true, rotationRepaired: true, weightUnit: 'lb',
+  seededFacePull: true, rotationRepaired: true, seededKneeBlock: true, weightUnit: 'lb',
   workouts: [{ id: 'wk-a', name: 'A', inRotation: true, exercises: [E('a1', 'One'), E('a2', 'Two')] },
              { id: 'wk-b', name: 'B', inRotation: true, exercises: [E('b1', 'B One')] }] };
 
